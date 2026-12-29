@@ -1,0 +1,49 @@
+diff --git a/django/contrib/admin/options.py b/django/contrib/admin/options.py
+index 66f3396a6b..0dd1a8d6d9 100644
+--- a/django/contrib/admin/options.py
++++ b/django/contrib/admin/options.py
+@@ -1,7 +1,8 @@
+ import copy
++import operator
+ import json
+ import re
+-from functools import partial, update_wrapper
++from functools import partial, reduce, update_wrapper
+ from urllib.parse import quote as urlquote
+ 
+ from django import forms
+@@ -1031,6 +1032,11 @@ class ModelAdmin(BaseModelAdmin):
+         if search_fields and search_term:
+             orm_lookups = [construct_search(str(search_field))
+                            for search_field in search_fields]
++            may_have_duplicates |= any(
++                lookup_spawns_duplicates(self.opts, search_spec)
++                for search_spec in orm_lookups
++            )
++            bit_queries = []
+             for bit in smart_split(search_term):
+                 if bit.startswith(('"', "'")) and bit[0] == bit[-1]:
+                     bit = unescape_string_literal(bit)
+@@ -1038,11 +1044,17 @@ class ModelAdmin(BaseModelAdmin):
+                     *((orm_lookup, bit) for orm_lookup in orm_lookups),
+                     _connector=models.Q.OR,
+                 )
+-                queryset = queryset.filter(or_queries)
+-            may_have_duplicates |= any(
+-                lookup_spawns_duplicates(self.opts, search_spec)
+-                for search_spec in orm_lookups
+-            )
++                bit_queries.append(or_queries)
++            if bit_queries:
++                if may_have_duplicates:
++                    # Apply each bit as a separate filter call to preserve semantics
++                    # for multi-valued relationships (M2M, reverse FK).
++                    for bit_query in bit_queries:
++                        queryset = queryset.filter(bit_query)
++                else:
++                    # Combine into a single filter call for better performance
++                    # when there are no multi-valued relationships.
++                    queryset = queryset.filter(reduce(operator.and_, bit_queries))
+         return queryset, may_have_duplicates
+ 
+     def get_preserved_filters(self, request):

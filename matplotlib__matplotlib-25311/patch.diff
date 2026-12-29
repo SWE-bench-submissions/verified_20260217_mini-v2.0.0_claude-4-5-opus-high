@@ -1,0 +1,87 @@
+diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py
+index 10a4072328..5628c6c290 100644
+--- a/lib/matplotlib/figure.py
++++ b/lib/matplotlib/figure.py
+@@ -3201,6 +3201,23 @@ None}, default: None
+             pylab_helpers.Gcf._set_new_active_manager(mgr)
+             plt.draw_if_interactive()
+ 
++        # Reconnect any draggables that have been disconnected during unpickling.
++        # This must be done after the canvas has been set (either via
++        # FigureCanvasBase or via new_figure_manager_given_figure).
++        from matplotlib.offsetbox import DraggableBase
++        for ax in self.axes:
++            # Check legend
++            legend = ax.get_legend()
++            if legend is not None:
++                draggable = getattr(legend, '_draggable', None)
++                if isinstance(draggable, DraggableBase):
++                    draggable._check_canvas_changed()
++            # Check all children for draggable annotations
++            for child in ax._children:
++                draggable = getattr(child, '_draggable', None)
++                if isinstance(draggable, DraggableBase):
++                    draggable._check_canvas_changed()
++
+         self.stale = True
+ 
+     def add_axobserver(self, func):
+diff --git a/lib/matplotlib/offsetbox.py b/lib/matplotlib/offsetbox.py
+index 1dee8a23d9..44d132e376 100644
+--- a/lib/matplotlib/offsetbox.py
++++ b/lib/matplotlib/offsetbox.py
+@@ -1505,6 +1505,7 @@ class DraggableBase:
+         if not ref_artist.pickable():
+             ref_artist.set_picker(True)
+         self.got_artist = False
++        self._use_blit = use_blit
+         self.canvas = self.ref_artist.figure.canvas
+         self._use_blit = use_blit and self.canvas.supports_blit
+         self.cids = [
+@@ -1514,6 +1515,38 @@ class DraggableBase:
+                 'button_release_event', self.on_release),
+         ]
+ 
++    def __getstate__(self):
++        state = self.__dict__.copy()
++        # The canvas cannot always be pickled (e.g., Qt backends), so
++        # reconstruct it on unpickling.  We also drop the callback IDs
++        # (`cids` and `_c1`) which will be re-registered on unpickling, and
++        # the blit-related `background` which is just a cache.
++        state.pop('canvas')
++        state.pop('cids')
++        state.pop('_c1', None)
++        state.pop('background', None)
++        return state
++
++    def __setstate__(self, state):
++        self.__dict__.update(state)
++        self.canvas = None
++        self.cids = []
++
++    def _check_canvas_changed(self):
++        """
++        Check if the canvas has changed (e.g., after unpickling), and if so,
++        reconnect the callbacks.
++        """
++        if self.canvas is not self.ref_artist.figure.canvas:
++            self.canvas = self.ref_artist.figure.canvas
++            self._use_blit = self._use_blit and self.canvas.supports_blit
++            self.cids = [
++                self.canvas.callbacks._connect_picklable(
++                    'pick_event', self.on_pick),
++                self.canvas.callbacks._connect_picklable(
++                    'button_release_event', self.on_release),
++            ]
++
+     def on_motion(self, evt):
+         if self._check_still_parented() and self.got_artist:
+             dx = evt.x - self.mouse_x
+@@ -1529,6 +1562,7 @@ class DraggableBase:
+ 
+     def on_pick(self, evt):
+         if self._check_still_parented() and evt.artist == self.ref_artist:
++            self._check_canvas_changed()
+             self.mouse_x = evt.mouseevent.x
+             self.mouse_y = evt.mouseevent.y
+             self.got_artist = True

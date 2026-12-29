@@ -1,0 +1,99 @@
+diff --git a/django/db/backends/base/schema.py b/django/db/backends/base/schema.py
+index 09785e8586..14fbb6d9ab 100644
+--- a/django/db/backends/base/schema.py
++++ b/django/db/backends/base/schema.py
+@@ -72,6 +72,29 @@ def _related_non_m2m_objects(old_field, new_field):
+         )
+ 
+ 
++
++def _field_is_m2m_with_auto_through(field):
++    """
++    Return True if the given field is a ManyToManyField with an auto-created
++    intermediary (through) model.
++
++    The through model is considered auto-created if:
++    1. The field is a many-to-many field
++    2. The through attribute is set
++    3. The through attribute is not a string (i.e., it has been resolved to
++       an actual model class). If it's still a string, it means it's an
++       explicitly specified through model from another app that hasn't been
++       resolved yet - such models are never auto-created.
++    4. The through model's _meta.auto_created is True.
++    """
++    return (
++        field.many_to_many
++        and field.remote_field.through
++        and not isinstance(field.remote_field.through, str)
++        and field.remote_field.through._meta.auto_created
++    )
++
++
+ class BaseDatabaseSchemaEditor:
+     """
+     This class and its subclasses are responsible for emitting schema-changing
+@@ -450,14 +473,14 @@ class BaseDatabaseSchemaEditor:
+ 
+         # Make M2M tables
+         for field in model._meta.local_many_to_many:
+-            if field.remote_field.through._meta.auto_created:
++            if _field_is_m2m_with_auto_through(field):
+                 self.create_model(field.remote_field.through)
+ 
+     def delete_model(self, model):
+         """Delete a model from the database."""
+         # Handle auto-created intermediary models
+         for field in model._meta.local_many_to_many:
+-            if field.remote_field.through._meta.auto_created:
++            if _field_is_m2m_with_auto_through(field):
+                 self.delete_model(field.remote_field.through)
+ 
+         # Delete the table
+@@ -630,7 +653,7 @@ class BaseDatabaseSchemaEditor:
+         involve adding a table instead (for M2M fields).
+         """
+         # Special-case implicit M2M tables
+-        if field.many_to_many and field.remote_field.through._meta.auto_created:
++        if _field_is_m2m_with_auto_through(field):
+             return self.create_model(field.remote_field.through)
+         # Get the column's definition
+         definition, params = self.column_sql(model, field, include_default=True)
+@@ -704,7 +727,7 @@ class BaseDatabaseSchemaEditor:
+         but for M2Ms may involve deleting a table.
+         """
+         # Special-case implicit M2M tables
+-        if field.many_to_many and field.remote_field.through._meta.auto_created:
++        if _field_is_m2m_with_auto_through(field):
+             return self.delete_model(field.remote_field.through)
+         # It might not actually have a column behind it
+         if field.db_parameters(connection=self.connection)["type"] is None:
+@@ -756,23 +779,17 @@ class BaseDatabaseSchemaEditor:
+         elif (
+             old_type is None
+             and new_type is None
+-            and (
+-                old_field.remote_field.through
+-                and new_field.remote_field.through
+-                and old_field.remote_field.through._meta.auto_created
+-                and new_field.remote_field.through._meta.auto_created
+-            )
++            and _field_is_m2m_with_auto_through(old_field)
++            and _field_is_m2m_with_auto_through(new_field)
+         ):
+             return self._alter_many_to_many(model, old_field, new_field, strict)
+         elif (
+             old_type is None
+             and new_type is None
+-            and (
+-                old_field.remote_field.through
+-                and new_field.remote_field.through
+-                and not old_field.remote_field.through._meta.auto_created
+-                and not new_field.remote_field.through._meta.auto_created
+-            )
++            and old_field.remote_field.through
++            and new_field.remote_field.through
++            and not _field_is_m2m_with_auto_through(old_field)
++            and not _field_is_m2m_with_auto_through(new_field)
+         ):
+             # Both sides have through models; this is a no-op.
+             return

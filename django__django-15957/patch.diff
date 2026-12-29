@@ -1,0 +1,111 @@
+diff --git a/django/contrib/contenttypes/fields.py b/django/contrib/contenttypes/fields.py
+index 5b327b6ae4..c58ee02a31 100644
+--- a/django/contrib/contenttypes/fields.py
++++ b/django/contrib/contenttypes/fields.py
+@@ -13,6 +13,7 @@ from django.db.models.fields.related import (
+     ReverseManyToOneDescriptor,
+     lazy_related_operation,
+ )
++from django.db.models.fields.related_descriptors import _filter_prefetch_queryset
+ from django.db.models.query_utils import PathInfo
+ from django.db.models.sql import AND
+ from django.db.models.sql.where import WhereNode
+@@ -644,8 +645,9 @@ def create_generic_related_manager(superclass, rel):
+             # instances' PK in order to match up instances:
+             object_id_converter = instances[0]._meta.pk.to_python
+             content_type_id_field_name = "%s_id" % self.content_type_field_name
++            queryset, _, _ = _filter_prefetch_queryset(queryset, query)
+             return (
+-                queryset.filter(query),
++                queryset,
+                 lambda relobj: (
+                     object_id_converter(getattr(relobj, self.object_id_field_name)),
+                     getattr(relobj, content_type_id_field_name),
+diff --git a/django/db/models/fields/related_descriptors.py b/django/db/models/fields/related_descriptors.py
+index b192df4fbf..4ec76257dd 100644
+--- a/django/db/models/fields/related_descriptors.py
++++ b/django/db/models/fields/related_descriptors.py
+@@ -72,6 +72,34 @@ from django.db.models.utils import resolve_callables
+ from django.utils.functional import cached_property
+ 
+ 
++
++def _filter_prefetch_queryset(queryset, filter_arg, reapply_slice=True):
++    """
++    Filter the given queryset, supporting sliced querysets.
++
++    If the queryset has been sliced, the limits are optionally preserved after
++    filtering. If reapply_slice is False, the limits are cleared but not
++    reapplied (useful when further query modifications are needed).
++    filter_arg can be a dict (for **kwargs) or a Q object.
++    """
++    from django.db.models.query_utils import Q
++
++    low_mark, high_mark = None, None
++    if queryset.query.is_sliced:
++        low_mark, high_mark = queryset.query.low_mark, queryset.query.high_mark
++        queryset.query.clear_limits()
++    
++    if isinstance(filter_arg, Q):
++        queryset = queryset.filter(filter_arg)
++    else:
++        queryset = queryset.filter(**filter_arg)
++    
++    if reapply_slice and low_mark is not None:
++        queryset.query.set_limits(low_mark, high_mark)
++    
++    return queryset, low_mark, high_mark
++
++
+ class ForeignKeyDeferredAttribute(DeferredAttribute):
+     def __set__(self, instance, value):
+         if instance.__dict__.get(self.field.attname) != value and self.field.is_cached(
+@@ -145,7 +173,7 @@ class ForwardManyToOneDescriptor:
+             }
+         else:
+             query = {"%s__in" % self.field.related_query_name(): instances}
+-        queryset = queryset.filter(**query)
++        queryset, _, _ = _filter_prefetch_queryset(queryset, query)
+ 
+         # Since we're going to assign directly in the cache,
+         # we must manage the reverse relation cache manually.
+@@ -404,7 +432,7 @@ class ReverseOneToOneDescriptor:
+         instance_attr = self.related.field.get_foreign_related_value
+         instances_dict = {instance_attr(inst): inst for inst in instances}
+         query = {"%s__in" % self.related.field.name: instances}
+-        queryset = queryset.filter(**query)
++        queryset, _, _ = _filter_prefetch_queryset(queryset, query)
+ 
+         # Since we're going to assign directly in the cache,
+         # we must manage the reverse relation cache manually.
+@@ -719,7 +747,7 @@ def create_reverse_many_to_one_manager(superclass, rel):
+             instance_attr = self.field.get_foreign_related_value
+             instances_dict = {instance_attr(inst): inst for inst in instances}
+             query = {"%s__in" % self.field.name: instances}
+-            queryset = queryset.filter(**query)
++            queryset, _, _ = _filter_prefetch_queryset(queryset, query)
+ 
+             # Since we just bypassed this class' get_queryset(), we must manage
+             # the reverse relation manually.
+@@ -1052,7 +1080,10 @@ def create_forward_many_to_many_manager(superclass, rel, reverse):
+             queryset = queryset.using(queryset._db or self._db)
+ 
+             query = {"%s__in" % self.query_field_name: instances}
+-            queryset = queryset._next_is_sticky().filter(**query)
++            # Use reapply_slice=False because extra() will be called after filter
++            queryset, low_mark, high_mark = _filter_prefetch_queryset(
++                queryset._next_is_sticky(), query, reapply_slice=False
++            )
+ 
+             # M2M: need to annotate the query in order to get the primary model
+             # that the secondary model was actually related to. We know that
+@@ -1073,6 +1104,9 @@ def create_forward_many_to_many_manager(superclass, rel, reverse):
+                     for f in fk.local_related_fields
+                 }
+             )
++            # Reapply the slice if the original queryset was sliced
++            if low_mark is not None:
++                queryset.query.set_limits(low_mark, high_mark)
+             return (
+                 queryset,
+                 lambda result: tuple(

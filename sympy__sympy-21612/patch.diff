@@ -1,0 +1,17 @@
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+index c3fdcdd435..77cb1f20ee 100644
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -355,6 +355,12 @@ def apow(i):
+             if item.base in b:
+                 b_str[b.index(item.base)] = "(%s)" % b_str[b.index(item.base)]
+ 
++        # Parenthesize items in the denominator that are also fractions
++        # (i.e., Pow with negative exponent) to avoid ambiguity like a/1/c vs a/(1/c)
++        for i, bi in enumerate(b):
++            if isinstance(bi, Pow) and bi.exp.as_coeff_Mul()[0] < 0:
++                b_str[i] = "(%s)" % b_str[i]
++
+         if not b:
+             return sign + '*'.join(a_str)
+         elif len(b) == 1:

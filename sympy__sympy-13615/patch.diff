@@ -1,0 +1,44 @@
+diff --git a/sympy/sets/sets.py b/sympy/sets/sets.py
+index 917717bb7..673165804 100644
+--- a/sympy/sets/sets.py
++++ b/sympy/sets/sets.py
+@@ -16,6 +16,7 @@
+ from sympy.core.mul import Mul
+ from sympy.core.relational import Eq, Ne
+ from sympy.core.symbol import Symbol, Dummy, _uniquely_named_symbol
++from sympy.core.logic import fuzzy_bool
+ from sympy.sets.contains import Contains
+ from sympy.utilities.iterables import sift
+ from sympy.utilities.misc import func_name, filldedent
+@@ -217,7 +218,14 @@ def _complement(self, other):
+             return S.EmptySet
+ 
+         elif isinstance(other, FiniteSet):
+-            return FiniteSet(*[el for el in other if self.contains(el) != True])
++            sifted = sift(other, lambda x: fuzzy_bool(self.contains(x)))
++            # Remove elements that are True (definitely in self)
++            # Keep elements that are False (definitely not in self)
++            # If there are None (uncertain) elements, return None to create an unevaluated Complement
++            if sifted[None]:
++                return None
++            else:
++                return FiniteSet(*sifted[False], evaluate=False)
+ 
+     def symmetric_difference(self, other):
+         """
+@@ -1729,6 +1737,15 @@ def reduce(A, B):
+         if result != None:
+             return result
+         else:
++            if isinstance(A, FiniteSet):
++                # Simplify A by removing elements definitely in B
++                sifted = sift(A, lambda x: fuzzy_bool(B.contains(x)))
++                # Keep elements that are False (definitely not in B) or None (uncertain)
++                remaining = FiniteSet(*(sifted[False] + sifted[None]), evaluate=False)
++                if remaining:
++                    return Complement(remaining, B, evaluate=False)
++                else:
++                    return S.EmptySet
+             return Complement(A, B, evaluate=False)
+ 
+     def _contains(self, other):

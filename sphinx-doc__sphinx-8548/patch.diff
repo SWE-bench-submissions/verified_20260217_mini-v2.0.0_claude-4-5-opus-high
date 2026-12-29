@@ -1,0 +1,49 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index ddfd2b365..244ce7435 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -598,6 +598,15 @@ class Documenter:
+             attr_docs = self.analyzer.find_attr_docs()
+             if self.objpath:
+                 key = ('.'.join(self.objpath[:-1]), self.objpath[-1])
++                # Also check parent classes for inherited attribute documentation
++                if key not in attr_docs and inspect.isclass(self.parent):
++                    # look up in parent classes
++                    for cls in inspect.getmro(self.parent):
++                        if cls.__qualname__ != key[0]:
++                            parent_key = (cls.__qualname__, self.objpath[-1])
++                            if parent_key in attr_docs:
++                                key = parent_key
++                                break
+                 if key in attr_docs:
+                     no_docstring = True
+                     # make a copy of docstring for attributes to avoid cache
+@@ -689,6 +698,19 @@ class Documenter:
+         else:
+             attr_docs = {}
+ 
++        # search for members in source code too
++        # check __mro__ to include inherited members' attr_docs
++        def has_attr_doc(name: str) -> bool:
++            if (namespace, name) in attr_docs:
++                return True
++            # check parent classes for inherited members
++            if inspect.isclass(self.object):
++                for cls in inspect.getmro(self.object):
++                    if cls.__name__ != self.object.__name__:
++                        if (cls.__qualname__, name) in attr_docs:
++                            return True
++            return False
++
+         # process members and determine which to skip
+         for obj in members:
+             membername, member = obj
+@@ -746,7 +768,7 @@ class Documenter:
+                         keep = has_doc or self.options.undoc_members
+                 else:
+                     keep = False
+-            elif (namespace, membername) in attr_docs:
++            elif has_attr_doc(membername):
+                 if want_all and isprivate:
+                     if self.options.private_members is None:
+                         keep = False

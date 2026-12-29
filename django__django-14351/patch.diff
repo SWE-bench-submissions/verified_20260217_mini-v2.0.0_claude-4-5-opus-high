@@ -1,0 +1,21 @@
+diff --git a/django/db/models/lookups.py b/django/db/models/lookups.py
+index 5089737034..71ce6b8887 100644
+--- a/django/db/models/lookups.py
++++ b/django/db/models/lookups.py
+@@ -409,6 +409,16 @@ class In(FieldGetDbPrepValueIterableMixin, BuiltinLookup):
+     def get_rhs_op(self, connection, rhs):
+         return 'IN %s' % rhs
+ 
++    def get_group_by_cols(self, alias=None):
++        cols = self.lhs.get_group_by_cols()
++        if hasattr(self.rhs, 'get_group_by_cols'):
++            if not self.rhs_is_direct_value():
++                # A subquery's cols are not needed for the GROUP BY, unless
++                # there are direct value elements that could contribute.
++                return cols
++            cols.extend(self.rhs.get_group_by_cols())
++        return cols
++
+     def as_sql(self, compiler, connection):
+         max_in_list_size = connection.ops.max_in_list_size()
+         if self.rhs_is_direct_value() and max_in_list_size and len(self.rhs) > max_in_list_size:

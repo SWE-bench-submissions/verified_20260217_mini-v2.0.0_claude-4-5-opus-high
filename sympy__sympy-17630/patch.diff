@@ -1,0 +1,54 @@
+diff --git a/sympy/matrices/expressions/blockmatrix.py b/sympy/matrices/expressions/blockmatrix.py
+index 95302a05ca..7cf7bc9b07 100644
+--- a/sympy/matrices/expressions/blockmatrix.py
++++ b/sympy/matrices/expressions/blockmatrix.py
+@@ -164,10 +164,48 @@ def structurally_equal(self, other):
+     def _blockmul(self, other):
+         if (isinstance(other, BlockMatrix) and
+                 self.colblocksizes == other.rowblocksizes):
+-            return BlockMatrix(self.blocks*other.blocks)
++            return BlockMatrix(self._blockmul_normalize_blocks(
++                self.blocks*other.blocks,
++                self.rowblocksizes,
++                other.colblocksizes))
+ 
+         return self * other
+ 
++    @staticmethod
++    def _blockmul_normalize_blocks(blocks, rowblocksizes, colblocksizes):
++        """Convert any scalar Zero elements to ZeroMatrix with proper dimensions.
++
++        Parameters
++        ==========
++
++        blocks : ImmutableDenseMatrix
++            The result of block matrix multiplication which may contain
++            scalar Zero instead of ZeroMatrix
++        rowblocksizes : list
++            List of row dimensions for each block row
++        colblocksizes : list
++            List of column dimensions for each block column
++
++        Returns
++        =======
++
++        ImmutableDenseMatrix
++            Corrected blocks with ZeroMatrix in place of scalar Zero
++        """
++        from sympy import S
++        from sympy.matrices.immutable import ImmutableDenseMatrix
++        new_blocks = []
++        for i in range(blocks.rows):
++            row = []
++            for j in range(blocks.cols):
++                elem = blocks[i, j]
++                if elem == S.Zero and not getattr(elem, 'is_Matrix', False):
++                    row.append(ZeroMatrix(rowblocksizes[i], colblocksizes[j]))
++                else:
++                    row.append(elem)
++            new_blocks.append(row)
++        return ImmutableDenseMatrix(new_blocks)
++
+     def _blockadd(self, other):
+         if (isinstance(other, BlockMatrix)
+                 and self.structurally_equal(other)):

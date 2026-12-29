@@ -1,0 +1,23 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 4648daf395..aa87dee3ca 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1077,10 +1077,17 @@ class Query(BaseExpression):
+         elif isinstance(value, (list, tuple)):
+             # The items of the iterable may be expressions and therefore need
+             # to be resolved independently.
+-            return type(value)(
++            resolved_values = tuple(
+                 self.resolve_lookup_value(sub_value, can_reuse, allow_joins)
+                 for sub_value in value
+             )
++            # Regular tuple and list accept an iterable, but named tuples
++            # (subclasses of tuple) require individual positional arguments.
++            if type(value) is list:
++                return list(resolved_values)
++            if type(value) is tuple:
++                return tuple(resolved_values)
++            return type(value)(*resolved_values)
+         return value
+ 
+     def solve_lookup_type(self, lookup):

@@ -1,0 +1,23 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index 844c01e95e..96f434acb9 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -569,6 +569,18 @@ class Model(metaclass=ModelBase):
+         return getattr(self, meta.pk.attname)
+ 
+     def _set_pk_val(self, value):
++        # Traverse the parent chain to set pk values for all ancestors.
++        cls = self.__class__
++        while True:
++            parent_link = None
++            for parent, link in cls._meta.parents.items():
++                if link and link.remote_field.parent_link:
++                    setattr(self, parent._meta.pk.attname, value)
++                    parent_link = parent
++                    break
++            if parent_link is None:
++                break
++            cls = parent_link
+         return setattr(self, self._meta.pk.attname, value)
+ 
+     pk = property(_get_pk_val, _set_pk_val)

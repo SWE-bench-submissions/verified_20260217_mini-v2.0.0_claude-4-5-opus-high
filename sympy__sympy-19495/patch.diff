@@ -1,0 +1,19 @@
+diff --git a/sympy/sets/conditionset.py b/sympy/sets/conditionset.py
+index 118eda6f77..791e5280b0 100644
+--- a/sympy/sets/conditionset.py
++++ b/sympy/sets/conditionset.py
+@@ -243,6 +243,14 @@ def _eval_subs(self, old, new):
+         cond = self.condition.subs(old, new)
+         base = self.base_set.subs(old, new)
+         if cond is S.true:
++            # When the condition becomes True after substitution:
++            # - If sym is not in the original condition's free symbols, 
++            #   the condition was independent of the dummy variable, so
++            #   just return the base set
++            # - Otherwise, preserve existing behavior for backward compatibility
++            #   with cases where symbol assumptions cause the condition to evaluate
++            if sym not in self.condition.free_symbols:
++                return base
+             return ConditionSet(new, Contains(new, base), base)
+         return self.func(self.sym, cond, base)
+ 

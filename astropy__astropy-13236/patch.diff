@@ -1,0 +1,17 @@
+diff --git a/astropy/table/table.py b/astropy/table/table.py
+index 5afe2127a..672c14994 100644
+--- a/astropy/table/table.py
++++ b/astropy/table/table.py
+@@ -1243,6 +1243,12 @@ class Table:
+         # mixin class
+         if (not isinstance(data, Column) and not data_is_mixin
+                 and isinstance(data, np.ndarray) and len(data.dtype) > 1):
++            warnings.warn(
++                "In the future, structured ndarrays will be added to tables as a Column "
++                "instead of an NdarrayMixin. To adopt the new behavior now, wrap the data "
++                "in Column. To prevent this warning and keep the current behavior, "
++                "explicitly create the NdarrayMixin using np.array(...).view(NdarrayMixin).",
++                FutureWarning)
+             data = data.view(NdarrayMixin)
+             data_is_mixin = True
+ 

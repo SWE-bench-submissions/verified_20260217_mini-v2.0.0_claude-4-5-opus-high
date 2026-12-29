@@ -1,0 +1,26 @@
+diff --git a/xarray/core/coordinates.py b/xarray/core/coordinates.py
+index 42cc8130..f6838041 100644
+--- a/xarray/core/coordinates.py
++++ b/xarray/core/coordinates.py
+@@ -68,7 +68,7 @@ class Coordinates(Mapping[Hashable, "DataArray"]):
+                 yield k
+ 
+     def __len__(self) -> int:
+-        return len(self._names)
++        return sum(k in self._names for k in self.variables)
+ 
+     def __contains__(self, key: Hashable) -> bool:
+         return key in self._names
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+index 620f32f8..8fb908b4 100644
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -365,7 +365,7 @@ class DataVariables(Mapping[Any, "DataArray"]):
+         )
+ 
+     def __len__(self) -> int:
+-        return len(self._dataset._variables) - len(self._dataset._coord_names)
++        return len([k for k in self._dataset._variables if k not in self._dataset._coord_names])
+ 
+     def __contains__(self, key: Hashable) -> bool:
+         return key in self._dataset._variables and key not in self._dataset._coord_names

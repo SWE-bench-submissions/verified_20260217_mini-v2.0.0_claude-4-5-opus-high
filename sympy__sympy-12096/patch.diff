@@ -1,0 +1,23 @@
+diff --git a/sympy/core/function.py b/sympy/core/function.py
+index 1b8005e1d..e1ac129e5 100644
+--- a/sympy/core/function.py
++++ b/sympy/core/function.py
+@@ -507,7 +507,17 @@ def _eval_evalf(self, prec):
+             func = getattr(mpmath, fname)
+         except (AttributeError, KeyError):
+             try:
+-                return Float(self._imp_(*self.args), prec)
++                result = self._imp_(*self.args)
++                try:
++                    return Float(result, prec)
++                except TypeError:
++                    # If Float fails and result is numeric, try evalf recursively
++                    if hasattr(result, 'is_number') and result.is_number:
++                        if hasattr(result, '_eval_evalf'):
++                            evalf_result = result._eval_evalf(prec)
++                            if evalf_result is not None:
++                                return evalf_result
++                    raise
+             except (AttributeError, TypeError, ValueError):
+                 return
+ 

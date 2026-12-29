@@ -1,0 +1,45 @@
+diff --git a/sphinx/util/docfields.py b/sphinx/util/docfields.py
+index 3a3367ebe..c89b2081b 100644
+--- a/sphinx/util/docfields.py
++++ b/sphinx/util/docfields.py
+@@ -35,6 +35,31 @@ def _is_single_paragraph(node: nodes.field_body) -> bool:
+     return False
+ 
+ 
++def _parse_field_arg_type_and_name(fieldarg: str) -> Tuple[str, str]:
++    """Parse a typed field argument like "dict(str, str) param_name" into type and name.
++    
++    This splits the field argument on the first whitespace that's not inside nested
++    parentheses or brackets, handling complex type annotations like dict(str, str)
++    or Callable[[int], bool].
++    
++    Returns (argtype, argname) tuple. Raises ValueError if no split point found.
++    """
++    depth = 0
++    for i, char in enumerate(fieldarg):
++        if char in '([':
++            depth += 1
++        elif char in ')]':
++            depth -= 1
++        elif char in ' \t' and depth == 0:
++            # Found whitespace at depth 0 - this is where we split
++            argtype = fieldarg[:i]
++            argname = fieldarg[i + 1:].lstrip()
++            return argtype, argname
++    
++    # No whitespace found at depth 0
++    raise ValueError('fieldarg has no type/name separator')
++
++
+ class Field:
+     """A doc field that is never grouped.  It can have an argument or not, the
+     argument can be linked using a specified *rolename*.  Field should be used
+@@ -298,7 +323,7 @@ class DocFieldTransformer:
+             # also support syntax like ``:param type name:``
+             if typedesc.is_typed:
+                 try:
+-                    argtype, argname = fieldarg.split(None, 1)
++                    argtype, argname = _parse_field_arg_type_and_name(fieldarg)
+                 except ValueError:
+                     pass
+                 else:

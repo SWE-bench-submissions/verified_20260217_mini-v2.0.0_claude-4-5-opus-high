@@ -1,0 +1,27 @@
+diff --git a/django/db/models/deletion.py b/django/db/models/deletion.py
+index 3a462f1c4c..6333833381 100644
+--- a/django/db/models/deletion.py
++++ b/django/db/models/deletion.py
+@@ -232,9 +232,21 @@ class Collector:
+         """
+         Get a QuerySet of objects related to `objs` via the relation `related`.
+         """
+-        return related.related_model._base_manager.using(self.using).filter(
++        model = related.related_model
++        qs = model._base_manager.using(self.using).filter(
+             **{"%s__in" % related.field.name: objs}
+         )
++        # If the model has signal listeners or if there are any reverse
++        # relations that are not DO_NOTHING, we need to fetch all fields.
++        # Otherwise, we can optimize by only fetching the pk and parent links.
++        if (signals.pre_delete.has_listeners(model) or
++                signals.post_delete.has_listeners(model)):
++            return qs
++        # pk and parent links are needed.
++        return qs.only(*([model._meta.pk.name] + [
++            parent_link.name for parent_link in model._meta.parents.values()
++            if parent_link is not None
++        ]))
+ 
+     def instances_with_model(self):
+         for model, instances in self.data.items():

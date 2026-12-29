@@ -1,0 +1,34 @@
+diff --git a/sympy/sets/contains.py b/sympy/sets/contains.py
+index b2d4268d12..b925edbce8 100644
+--- a/sympy/sets/contains.py
++++ b/sympy/sets/contains.py
+@@ -45,4 +45,29 @@ def binary_symbols(self):
+             isinstance(i, (Eq, Ne))])
+ 
+     def as_set(self):
++        """
++        Rewrite the Contains expression in terms of a real set.
++        
++        Examples
++        ========
++
++        >>> from sympy import Symbol, Contains, S
++        >>> x = Symbol('x')
++        >>> Contains(x, S.Reals).as_set()
++        Reals
++        >>> Contains(x, S.Integers).as_set()
++        Integers
++
++        """
++        # Get the element and the set from the Contains expression
++        elem, the_set = self.args
++        
++        # Get the free symbols in the entire expression
++        free = self.free_symbols
++        
++        # For as_set to work, we need exactly one free symbol
++        # and it must match the element being tested for containment
++        if len(free) == 1 and free.pop() == elem:
++            return the_set
++        
+         raise NotImplementedError()

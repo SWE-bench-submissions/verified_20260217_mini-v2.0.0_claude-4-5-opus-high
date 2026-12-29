@@ -1,0 +1,35 @@
+diff --git a/sphinx/builders/linkcheck.py b/sphinx/builders/linkcheck.py
+index dd5317087..94842ca15 100644
+--- a/sphinx/builders/linkcheck.py
++++ b/sphinx/builders/linkcheck.py
+@@ -213,7 +213,29 @@ class CheckExternalLinksBuilder(Builder):
+             if len(uri) == 0 or uri.startswith(('#', 'mailto:', 'ftp:')):
+                 return 'unchecked', '', 0
+             elif not uri.startswith(('http:', 'https:')):
+-                return 'local', '', 0
++                # strip anchor from local URI
++                if '#' in uri:
++                    uri_path = uri.split('#')[0]
++                else:
++                    uri_path = uri
++                
++                # skip checking for empty paths (anchor-only links handled above)
++                if not uri_path:
++                    return 'local', '', 0
++                
++                # resolve path relative to the source file
++                if uri_path.startswith('/'):
++                    # absolute path - resolve relative to source root
++                    srcfile = path.join(self.srcdir, uri_path[1:])
++                else:
++                    # relative path - resolve relative to document directory
++                    docdir = path.dirname(self.env.doc2path(docname))
++                    srcfile = path.join(docdir, uri_path)
++                
++                if path.exists(srcfile):
++                    return 'local', '', 0
++                else:
++                    return 'broken', '', 0
+             elif uri in self.good:
+                 return 'working', 'old', 0
+             elif uri in self.broken:

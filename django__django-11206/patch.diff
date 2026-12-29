@@ -1,0 +1,36 @@
+diff --git a/django/utils/numberformat.py b/django/utils/numberformat.py
+index 88b35fc435..8b869c977d 100644
+--- a/django/utils/numberformat.py
++++ b/django/utils/numberformat.py
+@@ -31,14 +31,23 @@ def format(number, decimal_sep, decimal_pos=None, grouping=0, thousand_sep='',
+         # scientific notation to avoid high memory usage in {:f}'.format().
+         _, digits, exponent = number.as_tuple()
+         if abs(exponent) + len(digits) > 200:
+-            number = '{:e}'.format(number)
+-            coefficient, exponent = number.split('e')
+-            # Format the coefficient.
+-            coefficient = format(
+-                coefficient, decimal_sep, decimal_pos, grouping,
+-                thousand_sep, force_grouping, use_l10n,
+-            )
+-            return '{}e{}'.format(coefficient, exponent)
++            # Check if the number is so small that it would be truncated to
++            # zero when formatting with the given decimal_pos. For a number
++            # with negative exponent, the position of the first significant
++            # digit after the decimal point is abs(exponent) - len(digits) + 1.
++            if exponent < 0 and decimal_pos is not None and abs(exponent) - len(digits) + 1 > decimal_pos:
++                # The number is smaller than what can be encoded with the
++                # given decimal_pos, so it's effectively zero.
++                str_number = '0'
++            else:
++                number = '{:e}'.format(number)
++                coefficient, exponent = number.split('e')
++                # Format the coefficient.
++                coefficient = format(
++                    coefficient, decimal_sep, decimal_pos, grouping,
++                    thousand_sep, force_grouping, use_l10n,
++                )
++                return '{}e{}'.format(coefficient, exponent)
+         else:
+             str_number = '{:f}'.format(number)
+     else:

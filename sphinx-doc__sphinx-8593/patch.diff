@@ -1,0 +1,16 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index 76265f5be..04e34a4f1 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -728,6 +728,11 @@ class Documenter:
+ 
+             has_doc = bool(doc)
+ 
++            # Look for a docstring in attr_docs if it's a documented attribute
++            if not doc:
++                if (namespace, membername) in attr_docs:
++                    doc = '\n'.join(attr_docs[namespace, membername])
++
+             metadata = extract_metadata(doc)
+             if 'private' in metadata:
+                 # consider a member private if docstring has "private" metadata

@@ -1,0 +1,42 @@
+diff --git a/astropy/io/fits/card.py b/astropy/io/fits/card.py
+index 118bfced8..06f7845cb 100644
+--- a/astropy/io/fits/card.py
++++ b/astropy/io/fits/card.py
+@@ -1299,6 +1299,37 @@ def _format_value(value):
+ 
+ def _format_float(value):
+     """Format a floating number to make sure it gets the decimal point."""
++    # First try Python's native string representation which gives the shortest
++    # possible string that when parsed back gives the same value (round-trip safe).
++    value_str = str(value)
++
++    # Handle special float values (inf, nan)
++    if value_str in ("inf", "-inf", "nan"):
++        # FITS does not have a standard for these, but use uppercase
++        return value_str.upper()
++
++    # Ensure the value string has a decimal point (required for FITS floating-point)
++    if "." not in value_str and "e" not in value_str.lower():
++        value_str += ".0"
++
++    # Normalize exponent format if present
++    if "e" in value_str.lower():
++        # Convert lowercase 'e' to uppercase 'E' for FITS standard
++        value_str = value_str.replace("e", "E")
++        significand, exponent = value_str.split("E")
++        if exponent[0] in ("+", "-"):
++            sign = exponent[0]
++            exponent = exponent[1:]
++        else:
++            sign = ""
++        # Normalize to at least 2-digit exponent (FITS standard)
++        value_str = f"{significand}E{sign}{int(exponent):02d}"
++
++    # If result fits in 20 characters, use it
++    if len(value_str) <= 20:
++        return value_str
++
++    # Fall back to 16G format if str() representation is too long
+     value_str = f"{value:.16G}"
+     if "." not in value_str and "E" not in value_str:
+         value_str += ".0"

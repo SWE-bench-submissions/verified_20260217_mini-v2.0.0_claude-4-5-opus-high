@@ -1,0 +1,18 @@
+diff --git a/lib/matplotlib/widgets.py b/lib/matplotlib/widgets.py
+index a199e45d4..56268e347 100644
+--- a/lib/matplotlib/widgets.py
++++ b/lib/matplotlib/widgets.py
+@@ -2369,7 +2369,13 @@ class ToolLineHandles:
+         line_fun = ax.axvline if self.direction == 'horizontal' else ax.axhline
+         self._line_props = line_props
+ 
++        # Save current view limits to restore them after creating the handles
++        # because axvline/axhline may modify them.
++        xlim = ax.get_xlim()
++        ylim = ax.get_ylim()
+         self.artists = [line_fun(p, **line_props) for p in positions]
++        ax.set_xlim(xlim)
++        ax.set_ylim(ylim)
+ 
+     @property
+     def positions(self):

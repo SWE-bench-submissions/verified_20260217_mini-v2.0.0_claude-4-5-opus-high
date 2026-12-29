@@ -1,0 +1,29 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+index 29e33c075f..f087740982 100644
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -1407,7 +1407,12 @@ class SQLInsertCompiler(SQLCompiler):
+ class SQLDeleteCompiler(SQLCompiler):
+     @cached_property
+     def single_alias(self):
+-        return sum(self.query.alias_refcount[t] > 0 for t in self.query.alias_map) == 1
++        # Compiling a DELETE without any aliases (no WHERE clause) requires
++        # only a simple DELETE FROM query without a subquery. When there is
++        # one alias with refcount > 0, we also use simple DELETE FROM since
++        # there's only one table involved. Only when there are multiple
++        # aliases (e.g., JOINs) do we need a subquery.
++        return sum(self.query.alias_refcount[t] > 0 for t in self.query.alias_map) <= 1
+ 
+     def _as_sql(self, query):
+         result = [
+@@ -1424,6 +1429,10 @@ class SQLDeleteCompiler(SQLCompiler):
+         parameters.
+         """
+         if self.single_alias:
++            # Ensure the base table is in the query to prevent base_table from
++            # being None when there are no aliases (e.g., deleting all rows
++            # without any filters).
++            self.query.get_initial_alias()
+             return self._as_sql(self.query)
+         innerq = self.query.clone()
+         innerq.__class__ = Query
